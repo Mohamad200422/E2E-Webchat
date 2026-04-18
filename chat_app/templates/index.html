@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cipher — Encrypted Chat</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #050608; --surface: #0c0d11; --glass: rgba(255,255,255,0.03);
+      --border: rgba(255,255,255,0.07); --border-hi: rgba(99,232,219,0.35);
+      --cyan: #63e8db; --cyan-dim: #2a9d93;
+      --text: #f0f2f5; --muted: #4a5060; --muted-2: #6b7280;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; font-family: 'Syne', sans-serif; background: var(--bg); color: var(--text); overflow: hidden; }
+    .bg { position: fixed; inset: 0; z-index: 0;
+      background:
+        radial-gradient(ellipse 80% 60% at 20% 10%, rgba(99,232,219,0.07) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 80% at 85% 80%, rgba(120,80,220,0.06) 0%, transparent 60%),
+        radial-gradient(ellipse 50% 50% at 50% 50%, rgba(10,12,20,1) 0%, var(--bg) 100%); }
+    .grid-lines { position: fixed; inset: 0; z-index: 0;
+      background-image: linear-gradient(rgba(99,232,219,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(99,232,219,0.025) 1px, transparent 1px);
+      background-size: 60px 60px;
+      mask-image: radial-gradient(ellipse 70% 70% at 50% 50%, black 30%, transparent 100%); }
+    .page { position: relative; z-index: 1; height: 100vh; display: grid; grid-template-columns: 1fr 420px 1fr; align-items: center; }
+    .info-panel { padding: 0 2rem 0 5vw; animation: fadeUp 0.8s ease both; }
+    .logo-mark { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 3rem; }
+    .logo-hex { width: 42px; height: 42px; }
+    .logo-hex svg { width: 100%; height: 100%; }
+    .logo-text { font-size: 22px; font-weight: 800; letter-spacing: -0.03em; }
+    .logo-text span { color: var(--cyan); }
+    .info-headline { font-size: clamp(28px, 3vw, 42px); font-weight: 800; line-height: 1.1; letter-spacing: -0.04em; margin-bottom: 1.25rem; }
+    .info-headline em { font-style: normal; color: var(--cyan); }
+    .info-sub { font-family: 'DM Mono', monospace; font-size: 13px; color: var(--muted-2); line-height: 1.8; max-width: 320px; }
+    .feature-list { margin-top: 2.5rem; display: flex; flex-direction: column; gap: 14px; }
+    .feature { display: flex; align-items: flex-start; gap: 12px; }
+    .feature-icon { width: 28px; height: 28px; border: 1px solid var(--border); border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; background: var(--glass); margin-top: 1px; }
+    .feature-text strong { display: block; font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+    .feature-text span { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted); }
+    .card { background: var(--glass); border: 1px solid var(--border); border-radius: 20px; padding: 2.25rem 2rem; backdrop-filter: blur(20px); animation: fadeUp 0.8s 0.1s ease both; position: relative; overflow: hidden; }
+    .card::before { content: ''; position: absolute; top: 0; left: 10%; right: 10%; height: 1px; background: linear-gradient(90deg, transparent, var(--cyan-dim), transparent); }
+    .card-title { font-size: 20px; font-weight: 700; letter-spacing: -0.03em; margin-bottom: 0.3rem; }
+    .card-sub { font-family: 'DM Mono', monospace; font-size: 11.5px; color: var(--muted-2); margin-bottom: 1.75rem; }
+    .field { margin-bottom: 1.1rem; }
+    .field label { display: block; font-family: 'DM Mono', monospace; font-size: 10.5px; font-weight: 500; color: var(--muted-2); letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 7px; }
+    .input-wrap { position: relative; display: flex; align-items: center; }
+    .input-icon { position: absolute; left: 13px; font-size: 14px; opacity: 0.4; pointer-events: none; color: var(--cyan); }
+    input { width: 100%; padding: 11px 14px 11px 38px; background: rgba(255,255,255,0.04); border: 1px solid var(--border); border-radius: 10px; color: var(--text); font-family: 'Syne', sans-serif; font-size: 14px; outline: none; transition: border-color 0.2s, background 0.2s, box-shadow 0.2s; }
+    input::placeholder { color: var(--muted); font-size: 13px; }
+    input:focus { border-color: var(--border-hi); background: rgba(99,232,219,0.04); box-shadow: 0 0 0 3px rgba(99,232,219,0.06); }
+    .hint-text { margin-top: 6px; font-family: 'DM Mono', monospace; font-size: 10.5px; color: var(--muted); line-height: 1.6; }
+    .hint-text strong { color: var(--cyan-dim); }
+    .divider { height: 1px; background: var(--border); margin: 1.5rem 0; }
+    .submit-btn { width: 100%; padding: 13px; background: var(--cyan); color: #050608; border: none; border-radius: 10px; font-family: 'Syne', sans-serif; font-size: 14px; font-weight: 700; letter-spacing: 0.02em; cursor: pointer; transition: all 0.2s; }
+    .submit-btn:hover { background: #82ede6; transform: translateY(-1px); box-shadow: 0 8px 24px rgba(99,232,219,0.25); }
+    .submit-btn:active { transform: translateY(0); }
+    .security-note { margin-top: 1.25rem; padding: 10px 12px; background: rgba(99,232,219,0.04); border: 1px solid rgba(99,232,219,0.1); border-radius: 8px; display: flex; gap: 8px; }
+    .security-note .s-icon { font-size: 13px; flex-shrink: 0; margin-top: 1px; }
+    .security-note p { font-family: 'DM Mono', monospace; font-size: 10.5px; color: var(--muted-2); line-height: 1.65; }
+    .security-note strong { color: rgba(99,232,219,0.7); }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
+    @media (max-width: 900px) { .page { grid-template-columns: 1fr; justify-items: center; overflow-y: auto; padding: 2rem 1rem; height: auto; min-height: 100vh; } .info-panel { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="bg"></div>
+  <div class="grid-lines"></div>
+  <div class="page">
+    <div class="info-panel">
+      <div class="logo-mark">
+        <div class="logo-hex">
+          <svg viewBox="0 0 42 42" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M21 2L38 11.5V30.5L21 40L4 30.5V11.5L21 2Z" stroke="#63e8db" stroke-width="1.5" fill="rgba(99,232,219,0.07)"/>
+            <path d="M21 10L30 15V25L21 30L12 25V15L21 10Z" fill="rgba(99,232,219,0.15)" stroke="#63e8db" stroke-width="0.75"/>
+          </svg>
+        </div>
+        <span class="logo-text">ci<span>pher</span></span>
+      </div>
+      <h1 class="info-headline">Messages that only<br/><em>you</em> can read.</h1>
+      <p class="info-sub">Zero-knowledge architecture.<br/>Your server never touches plaintext.</p>
+      <div class="feature-list">
+        <div class="feature"><div class="feature-icon">🔑</div><div class="feature-text"><strong>AES-256-GCM</strong><span>Authenticated encryption, tamper-proof</span></div></div>
+        <div class="feature"><div class="feature-icon">🧬</div><div class="feature-text"><strong>PBKDF2 Key Derivation</strong><span>200,000 iterations — brute force resistant</span></div></div>
+        <div class="feature"><div class="feature-icon">🛡️</div><div class="feature-text"><strong>Server-blind routing</strong><span>Only ciphertext ever leaves your browser</span></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Enter a room</div>
+      <div class="card-sub">// credentials never leave your device</div>
+      <form method="POST" action="/" id="join-form">
+        <div class="field">
+          <label>Your handle</label>
+          <div class="input-wrap"><span class="input-icon">◈</span><input type="text" name="username" placeholder="e.g. alice" required autocomplete="off" /></div>
+        </div>
+        <div class="field">
+          <label>Room ID</label>
+          <div class="input-wrap"><span class="input-icon">#</span><input type="text" name="room" placeholder="e.g. study-group-7" required autocomplete="off" /></div>
+        </div>
+        <div class="divider"></div>
+        <div class="field">
+          <label>Room passphrase</label>
+          <div class="input-wrap"><span class="input-icon">⬡</span><input type="password" id="room_password" placeholder="Shared secret for encryption" required /></div>
+          <p class="hint-text">Used locally to derive your AES key via PBKDF2. <strong>Never transmitted.</strong></p>
+        </div>
+        <button type="submit" class="submit-btn">Connect to room →</button>
+      </form>
+      <div class="security-note">
+        <span class="s-icon">◈</span>
+        <p><strong>How it works:</strong> Your passphrase derives a 256-bit key entirely in your browser. The server sees only encrypted blobs — mathematically unable to read your messages.</p>
+      </div>
+    </div>
+    <div></div>
+  </div>
+  <script>
+    document.getElementById("join-form").addEventListener("submit", function(e) {
+      const pw = document.getElementById("room_password").value;
+      if (!pw) { e.preventDefault(); return; }
+      sessionStorage.setItem("roomPassword", pw);
+      document.getElementById("room_password").removeAttribute("name");
+    });
+  </script>
+</body>
+</html>

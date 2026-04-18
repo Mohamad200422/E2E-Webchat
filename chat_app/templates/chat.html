@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>#{{ room }} — Cipher</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+  <style>
+    :root {
+      --bg: #050608; --surface: #0c0d11; --s2: #111318;
+      --glass: rgba(255,255,255,0.03); --border: rgba(255,255,255,0.07);
+      --border-hi: rgba(99,232,219,0.3);
+      --cyan: #63e8db; --cyan-dim: #2a9d93; --cyan-faint: rgba(99,232,219,0.06);
+      --purple: #a78bfa; --purple-faint: rgba(167,139,250,0.08);
+      --text: #f0f2f5; --muted: #4a5060; --muted-2: #6b7280;
+      --sidebar: 220px; --header: 58px;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; font-family: 'Syne', sans-serif; background: var(--bg); color: var(--text); overflow: hidden; }
+
+    /* ── App shell ── */
+    .shell { display: grid; grid-template-columns: var(--sidebar) 1fr; grid-template-rows: var(--header) 1fr; height: 100vh; }
+
+    /* ── Header ── */
+    header {
+      grid-column: 1 / -1;
+      background: rgba(5,6,8,0.9);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(20px);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 1.25rem 0 1rem;
+      z-index: 10;
+    }
+    .h-left { display: flex; align-items: center; gap: 14px; }
+    .logo-sm { display: flex; align-items: center; gap: 8px; padding-right: 14px; border-right: 1px solid var(--border); }
+    .logo-sm svg { width: 26px; height: 26px; }
+    .logo-sm span { font-size: 15px; font-weight: 800; letter-spacing: -0.03em; }
+    .logo-sm span em { font-style: normal; color: var(--cyan); }
+    .room-pill { display: flex; align-items: center; gap: 7px; }
+    .room-hash { color: var(--cyan); font-size: 16px; font-weight: 700; }
+    .room-name-text { font-size: 15px; font-weight: 600; letter-spacing: -0.02em; }
+    .enc-badge {
+      display: flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 20px;
+      background: rgba(99,232,219,0.07); border: 1px solid rgba(99,232,219,0.15);
+      font-family: 'DM Mono', monospace; font-size: 10.5px; color: var(--cyan-dim);
+    }
+    .enc-dot { width: 5px; height: 5px; background: var(--cyan); border-radius: 50%; animation: pulse 2.5s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.4;transform:scale(0.8)} }
+    .h-right { display: flex; align-items: center; gap: 10px; }
+    .online-pill { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted-2); }
+    .leave-btn { padding: 6px 14px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--muted-2); font-family: 'Syne', sans-serif; font-size: 12px; cursor: pointer; text-decoration: none; transition: all 0.2s; }
+    .leave-btn:hover { border-color: rgba(255,100,100,0.4); color: #ff8080; }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column;
+      overflow: hidden;
+    }
+    .sidebar-section { padding: 1rem; border-bottom: 1px solid var(--border); }
+    .sidebar-label { font-family: 'DM Mono', monospace; font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+    .user-list { display: flex; flex-direction: column; gap: 2px; }
+    .user-item { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 8px; transition: background 0.15s; }
+    .user-item:hover { background: var(--glass); }
+    .user-avatar { width: 28px; height: 28px; border-radius: 8px; background: var(--purple-faint); border: 1px solid rgba(167,139,250,0.2); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: var(--purple); flex-shrink: 0; text-transform: uppercase; }
+    .user-name { font-size: 13px; font-weight: 500; color: var(--muted-2); }
+    .user-name.me { color: var(--text); }
+    .user-status { width: 6px; height: 6px; background: #4ade80; border-radius: 50%; margin-left: auto; flex-shrink: 0; }
+
+    .info-box { margin: 1rem; padding: 10px 12px; background: var(--cyan-faint); border: 1px solid rgba(99,232,219,0.1); border-radius: 10px; }
+    .info-box-title { font-family: 'DM Mono', monospace; font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--cyan-dim); margin-bottom: 8px; }
+    .info-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .info-key { font-family: 'DM Mono', monospace; font-size: 9.5px; color: var(--muted); }
+    .info-val { font-family: 'DM Mono', monospace; font-size: 9.5px; color: var(--muted-2); }
+    .info-val.ok { color: #4ade80; }
+
+    /* ── Messages area ── */
+    .main { display: flex; flex-direction: column; overflow: hidden; position: relative; }
+
+    /* Subtle background for messages */
+    .main::before {
+      content: '';
+      position: absolute; inset: 0; z-index: 0;
+      background: radial-gradient(ellipse 60% 40% at 70% 20%, rgba(99,232,219,0.02) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    #messages {
+      flex: 1; overflow-y: auto; padding: 1.5rem 1.25rem;
+      display: flex; flex-direction: column; gap: 2px;
+      position: relative; z-index: 1;
+    }
+    #messages::-webkit-scrollbar { width: 3px; }
+    #messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    /* Date divider */
+    .date-divider { display: flex; align-items: center; gap: 12px; margin: 16px 0 10px; }
+    .date-divider::before, .date-divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+    .date-divider span { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--muted); white-space: nowrap; }
+
+    /* System message */
+    .sys { text-align: center; font-family: 'DM Mono', monospace; font-size: 10.5px; color: var(--muted); padding: 6px 0; animation: fadeIn 0.3s ease; }
+
+    /* Message group */
+    .msg-group { display: flex; flex-direction: column; margin: 4px 0; animation: msgIn 0.25s ease; }
+    .msg-group.mine { align-items: flex-end; }
+    .msg-group.theirs { align-items: flex-start; }
+    @keyframes msgIn { from { opacity:0; transform: translateY(6px); } to { opacity:1; transform:translateY(0); } }
+    @keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
+
+    .msg-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; padding: 0 4px; }
+    .msg-group.mine .msg-meta { flex-direction: row-reverse; }
+    .meta-avatar { width: 22px; height: 22px; border-radius: 6px; background: var(--purple-faint); border: 1px solid rgba(167,139,250,0.2); display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 700; color: var(--purple); text-transform: uppercase; flex-shrink: 0; }
+    .msg-group.mine .meta-avatar { background: rgba(99,232,219,0.08); border-color: rgba(99,232,219,0.2); color: var(--cyan); }
+    .meta-name { font-size: 12px; font-weight: 600; color: var(--muted-2); }
+    .msg-group.mine .meta-name { color: var(--cyan-dim); }
+    .meta-time { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--muted); }
+
+    .bubble {
+      max-width: 520px; padding: 10px 14px;
+      font-size: 14px; line-height: 1.6;
+      border-radius: 14px; word-break: break-word;
+    }
+    .msg-group.theirs .bubble { background: var(--s2); border: 1px solid var(--border); border-bottom-left-radius: 4px; color: var(--text); }
+    .msg-group.mine .bubble { background: rgba(99,232,219,0.1); border: 1px solid rgba(99,232,219,0.2); border-bottom-right-radius: 4px; color: var(--text); }
+
+    .enc-tag { font-family: 'DM Mono', monospace; font-size: 9px; color: var(--muted); margin-top: 3px; padding: 0 4px; }
+    .msg-group.mine .enc-tag { text-align: right; }
+
+    /* ── Input bar ── */
+    .input-bar {
+      border-top: 1px solid var(--border);
+      padding: 12px 1.25rem;
+      display: flex; align-items: center; gap: 10px;
+      background: rgba(5,6,8,0.8); backdrop-filter: blur(10px);
+      position: relative; z-index: 1;
+    }
+    .input-wrap { flex: 1; position: relative; }
+    #msg-input {
+      width: 100%; padding: 11px 16px;
+      background: var(--s2); border: 1px solid var(--border);
+      border-radius: 12px; color: var(--text);
+      font-family: 'Syne', sans-serif; font-size: 14px; outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    #msg-input::placeholder { color: var(--muted); font-size: 13px; }
+    #msg-input:focus { border-color: var(--border-hi); box-shadow: 0 0 0 3px rgba(99,232,219,0.06); }
+    .send-btn {
+      width: 42px; height: 42px; flex-shrink: 0;
+      background: var(--cyan); border: none; border-radius: 11px;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; font-size: 16px;
+      transition: all 0.2s;
+      color: #050608;
+    }
+    .send-btn:hover { background: #82ede6; transform: scale(1.05); box-shadow: 0 4px 16px rgba(99,232,219,0.3); }
+    .send-btn:disabled { background: var(--s2); cursor: not-allowed; transform: none; box-shadow: none; color: var(--muted); }
+
+    /* ── Key error overlay ── */
+    #key-error { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); backdrop-filter: blur(8px); align-items: center; justify-content: center; z-index: 100; }
+    #key-error.show { display: flex; }
+    .key-error-box { background: var(--surface); border: 1px solid rgba(255,100,100,0.3); border-radius: 16px; padding: 2rem; max-width: 340px; text-align: center; }
+    .key-error-box h2 { font-size: 17px; color: #fca5a5; margin-bottom: 8px; }
+    .key-error-box p { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--muted-2); line-height: 1.6; }
+    .key-error-box a { display: inline-block; margin-top: 1rem; padding: 9px 20px; background: var(--cyan); color: #050608; text-decoration: none; border-radius: 8px; font-size: 13px; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+
+    <!-- Header -->
+    <header>
+      <div class="h-left">
+        <div class="logo-sm">
+          <svg viewBox="0 0 42 42" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M21 2L38 11.5V30.5L21 40L4 30.5V11.5L21 2Z" stroke="#63e8db" stroke-width="1.5" fill="rgba(99,232,219,0.07)"/>
+            <path d="M21 10L30 15V25L21 30L12 25V15L21 10Z" fill="rgba(99,232,219,0.15)" stroke="#63e8db" stroke-width="0.75"/>
+          </svg>
+          <span>ci<em>pher</em></span>
+        </div>
+        <div class="room-pill">
+          <span class="room-hash">#</span>
+          <span class="room-name-text">{{ room }}</span>
+        </div>
+        <div class="enc-badge"><span class="enc-dot"></span>AES-256-GCM</div>
+      </div>
+      <div class="h-right">
+        <span class="online-pill" id="online-count">0 online</span>
+        <a href="/logout" class="leave-btn">Leave room</a>
+      </div>
+    </header>
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-label">Participants</div>
+        <div class="user-list" id="user-list"></div>
+      </div>
+
+      <div class="info-box">
+        <div class="info-box-title">Session info</div>
+        <div class="info-row"><span class="info-key">cipher</span><span class="info-val ok">AES-256-GCM</span></div>
+        <div class="info-row"><span class="info-key">kdf</span><span class="info-val ok">PBKDF2</span></div>
+        <div class="info-row"><span class="info-key">iterations</span><span class="info-val">200,000</span></div>
+        <div class="info-row"><span class="info-key">key size</span><span class="info-val">256-bit</span></div>
+        <div class="info-row"><span class="info-key">server sees</span><span class="info-val" style="color:#ff8080">ciphertext</span></div>
+      </div>
+    </aside>
+
+    <!-- Main chat -->
+    <main class="main">
+      <div id="messages">
+        <div class="date-divider"><span>Today</span></div>
+      </div>
+      <div class="input-bar">
+        <div class="input-wrap">
+          <input type="text" id="msg-input" placeholder="Message is encrypted before sending…" autocomplete="off" />
+        </div>
+        <button class="send-btn" id="send-btn" disabled title="Send">➤</button>
+      </div>
+    </main>
+
+  </div>
+
+  <div id="key-error">
+    <div class="key-error-box">
+      <h2>🔐 Decryption failed</h2>
+      <p>A message couldn't be decrypted. Make sure everyone entered the same room passphrase.</p>
+      <a href="/">← Back to lobby</a>
+    </div>
+  </div>
+
+<script>
+// ── AES-256-GCM Crypto (Web Crypto API) ──────────────────
+async function deriveKey(password, roomSalt) {
+  const enc = new TextEncoder();
+  const raw = await crypto.subtle.importKey("raw", enc.encode(password), { name:"PBKDF2" }, false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name:"PBKDF2", salt: enc.encode("aes-chat:"+roomSalt), iterations:200_000, hash:"SHA-256" },
+    raw, { name:"AES-GCM", length:256 }, false, ["encrypt","decrypt"]
+  );
+}
+
+async function encryptMessage(key, plaintext) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name:"AES-GCM", iv }, key, new TextEncoder().encode(plaintext));
+  const combined = new Uint8Array(12 + ct.byteLength);
+  combined.set(iv); combined.set(new Uint8Array(ct), 12);
+  return btoa(String.fromCharCode(...combined));
+}
+
+async function decryptMessage(key, b64) {
+  const combined = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const pt = await crypto.subtle.decrypt({ name:"AES-GCM", iv: combined.slice(0,12) }, key, combined.slice(12));
+  return new TextDecoder().decode(pt);
+}
+
+// ── App ───────────────────────────────────────────────────
+const USERNAME = "{{ username }}";
+const ROOM     = "{{ room }}";
+const messagesEl = document.getElementById("messages");
+const inputEl    = document.getElementById("msg-input");
+const sendBtn    = document.getElementById("send-btn");
+
+let aesKey = null;
+const password = sessionStorage.getItem("roomPassword");
+sessionStorage.removeItem("roomPassword");
+if (!password) { window.location.href = "/"; }
+
+deriveKey(password, ROOM).then(key => {
+  aesKey = key;
+  sendBtn.disabled = false;
+  connectSocket();
+}).catch(() => showSys("Failed to derive encryption key."));
+
+let socket;
+function connectSocket() {
+  socket = io();
+  socket.on("connect", () => socket.emit("join", { room: ROOM, username: USERNAME }));
+  socket.on("system_message", data => { showSys(data.text); updateUsers(data.users || []); });
+  socket.on("receive_message", async data => {
+    try {
+      const text = await decryptMessage(aesKey, data.encrypted);
+      addBubble(data.username, text, data.username === USERNAME, data.timestamp);
+    } catch { document.getElementById("key-error").classList.add("show"); }
+  });
+  socket.on("disconnect", () => showSys("Disconnected."));
+}
+
+async function sendMessage() {
+  const text = inputEl.value.trim();
+  if (!text || !aesKey) return;
+  inputEl.value = "";
+  const encrypted = await encryptMessage(aesKey, text);
+  const timestamp = new Date().toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" });
+  socket.emit("send_message", { room: ROOM, username: USERNAME, encrypted, timestamp });
+}
+
+sendBtn.addEventListener("click", sendMessage);
+inputEl.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) sendMessage(); });
+
+function initials(name) { return name.slice(0,2).toUpperCase(); }
+
+function addBubble(username, text, isMine, timestamp) {
+  const div = document.createElement("div");
+  div.className = `msg-group ${isMine ? "mine" : "theirs"}`;
+  div.innerHTML = `
+    <div class="msg-meta">
+      <div class="meta-avatar">${initials(username)}</div>
+      <span class="meta-name">${esc(username)}</span>
+      <span class="meta-time">${timestamp || ""}</span>
+    </div>
+    <div class="bubble">${esc(text)}</div>
+    <div class="enc-tag">🔒 encrypted</div>
+  `;
+  messagesEl.appendChild(div);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+function showSys(text) {
+  const d = document.createElement("div");
+  d.className = "sys"; d.textContent = text;
+  messagesEl.appendChild(d);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+function updateUsers(users) {
+  document.getElementById("online-count").textContent = `${users.length} online`;
+  document.getElementById("user-list").innerHTML = users.map(u => `
+    <div class="user-item">
+      <div class="user-avatar">${initials(u)}</div>
+      <span class="user-name ${u===USERNAME ? 'me' : ''}">${esc(u)}${u===USERNAME?' (you)':''}</span>
+      <span class="user-status"></span>
+    </div>
+  `).join("");
+}
+
+function esc(s) { return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+</script>
+</body>
+</html>
